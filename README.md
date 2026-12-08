@@ -7,9 +7,9 @@
 
 -----
 
-**Version:** v0.82.2
+**Version:** v0.82.3
 
-**Last Updated:** 2026-11-22
+**Last Updated:** 2026-12-09
 
 **Compatible With:**
 
@@ -88,12 +88,12 @@ sha256sum du_setup.sh
 
 Compare the output hash to the one below. They must match exactly.
 
-`a94482a4bae7fc13e278b0e3fe1e6adc4fa34000f2e5741d08a4aea2afae1560`
+`44010bdf387e22e10ed7a33f5e1a7646d00a168c11e9c1a180f7d3ab19ba6f4e`
 
 Or echo the hash to check, it should output: `du_setup.sh: OK`
 
 ```bash
-echo a94482a4bae7fc13e278b0e3fe1e6adc4fa34000f2e5741d08a4aea2afae1560 du_setup.sh | sha256sum --check
+echo 44010bdf387e22e10ed7a33f5e1a7646d00a168c11e9c1a180f7d3ab19ba6f4e du_setup.sh | sha256sum --check
 ```
 
 ### 3. Run the Script
