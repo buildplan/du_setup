@@ -1,8 +1,9 @@
 #!/bin/bash
 
 # Debian and Ubuntu Server Hardening Interactive Script
-# Version: 0.82.2 | 2026-11-22
+# Version: 0.82.3 | 2026-12-08
 # Changelog:
+# - v0.82.3: Clarified sudo password prompts. A local password is required for 'sudo' (SSH password login remains disabled — SSH uses keys only).
 # - v0.82.2: Normalize system PATH at startup (/usr/local/sbin, /usr/sbin, /sbin) to fix 'command not found' (e.g., usermod) under minimal root shells.
 #            Expand minimal-server dependency checks (ca-certificates, passwd, adduser, iproute2, procps) and refresh Bash command cache after installs.
 #            Safely handle missing locales package, text editor fallback in cleanup, and unguarded wget fallback.
@@ -148,7 +149,7 @@ ensure_system_path() {
 ensure_system_path
 
 # --- Update Configuration ---
-CURRENT_VERSION="0.82.2"
+CURRENT_VERSION="0.82.3"
 SCRIPT_URL="https://raw.githubusercontent.com/buildplan/du_setup/refs/heads/main/du_setup.sh"
 CHECKSUM_URL="${SCRIPT_URL}.sha256"
 
@@ -410,7 +411,7 @@ print_header() {
     printf '%s\n' "${CYAN}╔═════════════════════════════════════════════════════════════════╗${NC}"
     printf '%s\n' "${CYAN}║                                                                 ║${NC}"
     printf '%s\n' "${CYAN}║       DEBIAN/UBUNTU SERVER SETUP AND HARDENING SCRIPT           ║${NC}"
-    printf '%s\n' "${CYAN}║                      v0.82.2 | 2026-11-22                       ║${NC}"
+    printf '%s\n' "${CYAN}║                      v0.82.3 | 2026-12-09                       ║${NC}"
     printf '%s\n' "${CYAN}║                                                                 ║${NC}"
     printf '%s\n' "${CYAN}╚═════════════════════════════════════════════════════════════════╝${NC}"
     printf '\n'
@@ -4461,7 +4462,7 @@ setup_user() {
                 SUDO_PASSWORD_STATUS="nopasswd"
                 log "Passwordless sudo enabled for '$USERNAME' via DU_PASSWORDLESS_SUDO."
                 password_configured=true
-            elif confirm_with_env "DU_GENERATE_RANDOM_PASSWORD" "Generate a secure random password for you? (Recommended)" "y"; then
+            elif confirm_with_env "DU_GENERATE_RANDOM_PASSWORD" "Generate a secure random sudo password for '$USERNAME'? (Recommended)" "y"; then
                 local RAND_PASS
                 RAND_PASS=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24 || true)
                 if [[ ${#RAND_PASS} -eq 24 ]] && apply_user_password "$USERNAME" "$RAND_PASS" && save_initial_sudo_password "$USER_HOME" "$USERNAME" "$RAND_PASS"; then
@@ -4480,21 +4481,22 @@ setup_user() {
         fi
 
         if [[ "$password_configured" == false ]]; then
-            print_info "Set a password for '$USERNAME' (required for sudo, or press Enter twice to skip for key-only access):"
+            print_info "Set a sudo password for '$USERNAME' (SSH password login is always disabled — SSH uses keys only)."
+            print_info "Required for 'sudo' admin tasks (recommended), or press Enter twice to auto-generate one or skip:"
             while true; do
                 read -rsp "$(printf '%s' "${CYAN}New password: ${NC}")" PASS1
                 printf '\n'
                 read -rsp "$(printf '%s' "${CYAN}Retype new password: ${NC}")" PASS2
                 printf '\n'
                 if [[ -z "$PASS1" && -z "$PASS2" ]]; then
-                    print_warning "Password skipped. Relying on SSH key authentication."
-                    print_warning "Without a password, you will NOT be able to use 'sudo' for administrative tasks."
-                    if confirm_with_env "DU_GENERATE_RANDOM_PASSWORD" "Generate a secure random password for you? (Recommended)" "y"; then
+                    print_warning "No password entered for '$USERNAME'."
+                    print_warning "Without a sudo password (or NOPASSWD), '$USERNAME' will NOT be able to run 'sudo' for administrative tasks."
+                    if confirm_with_env "DU_GENERATE_RANDOM_PASSWORD" "Generate a secure random sudo password for '$USERNAME'? (Recommended)" "y"; then
                         local RAND_PASS
                         RAND_PASS=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24 || true)
                         if [[ ${#RAND_PASS} -eq 24 ]] && apply_user_password "$USERNAME" "$RAND_PASS" && save_initial_sudo_password "$USER_HOME" "$USERNAME" "$RAND_PASS"; then
                             SUDO_PASSWORD_STATUS="generated"
-                            print_success "Generated random password for '$USERNAME' (saved to $GENERATED_SUDO_PASS_FILE)."
+                            print_success "Generated random sudo password for '$USERNAME' (saved to $GENERATED_SUDO_PASS_FILE)."
                             printf '\n%s\n' "${YELLOW}⚠ SAVE THIS PASSWORD FOR SUDO ACCESS (also saved to $GENERATED_SUDO_PASS_FILE):${NC}"
                             printf '  %s\n\n' "${BOLD}$RAND_PASS${NC}"
                             log "Generated random password for '$USERNAME' (saved to $GENERATED_SUDO_PASS_FILE)."
@@ -4514,21 +4516,21 @@ setup_user() {
                         continue
                     else
                         SUDO_PASSWORD_STATUS="none"
-                        print_warning "Proceeding with NO password and NO sudo rights for '$USERNAME'."
-                        log "Password setting skipped, no sudo rights for '$USERNAME'."
+                        print_warning "Proceeding with NO password for '$USERNAME' ('sudo' will not work until a password or NOPASSWD rule is set)."
+                        log "Password setting skipped for '$USERNAME'; sudo will require a password or NOPASSWD rule."
                         break
                     fi
                 elif [[ "$PASS1" == "$PASS2" ]]; then
                     if apply_user_password "$USERNAME" "$PASS1"; then
                         SUDO_PASSWORD_STATUS="explicit"
-                        print_success "Password for '$USERNAME' updated."
+                        print_success "Sudo password set for '$USERNAME' (SSH login remains key-only)."
                         break
                     else
                         print_error "Failed to set password. Possible causes:"
                         print_info "  • permissions issue or password policy restrictions."
                         print_info "  • VPS provider password requirements (min. 8-12 chars, complexity rules)"
                         printf '\n'
-                        print_info "Try again or press Enter twice to skip."
+                        print_info "Try again or press Enter twice to auto-generate one or skip."
                         log "Failed to set password for '$USERNAME'."
                     fi
                 else
@@ -4601,7 +4603,8 @@ setup_user() {
             print_warning "Passwordless sudo enabled for existing user '$USERNAME'."
             log "Passwordless sudo enabled for existing user '$USERNAME' via DU_PASSWORDLESS_SUDO."
         elif ! user_has_usable_password "$USERNAME"; then
-            print_info "Existing user '$USERNAME' has no active password set (locked or key-only account)."
+            print_info "Existing user '$USERNAME' has no active local password set (locked or passwordless account)."
+            print_info "A local password is required for 'sudo' (SSH password login remains disabled — SSH uses keys only)."
             if confirm_with_env "DU_GENERATE_RANDOM_PASSWORD" "Existing user '$USERNAME' has no password set. Generate a secure random sudo password? (Recommended)" "y"; then
                 local RAND_PASS
                 RAND_PASS=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24 || true)
@@ -4626,7 +4629,7 @@ setup_user() {
                 log "Passwordless sudo explicitly enabled for existing user '$USERNAME'."
             else
                 SUDO_PASSWORD_STATUS="none"
-                print_warning "No password configured for existing user '$USERNAME'."
+                print_warning "No password configured for existing user '$USERNAME' ('sudo' will require a password or NOPASSWD rule)."
                 log "Password generation skipped for existing passwordless user '$USERNAME'."
             fi
         else

@@ -1,4 +1,5 @@
 ### **Setup**
+
 - **Environment**: A fresh VM running **Ubuntu 22.04 LTS** (a supported OS) with:
   - Root privileges (`sudo` or direct root access).
   - Internet connectivity (for package downloads and Tailscale).
@@ -12,6 +13,7 @@
 ### **Walkthrough**
 
 #### **1. Preparation**
+
 - **Download and Permissions**:
   - The README instructs downloading with `wget https://raw.githubusercontent.com/buildplan/du_setup/refs/heads/main/du_setup.sh` and setting `chmod +x du_setup.sh`.
   - Assumed command: `sudo ./du_setup.sh`.
@@ -24,6 +26,7 @@
 #### **2. Main Function Execution**
 
 ##### **check_dependencies**
+
 - **Logic**: Checks for `curl`, `sudo`, and `gpg`. Installs missing dependencies via `apt-get`.
 - **Simulation**:
   - On a fresh Ubuntu 22.04 VM, `sudo` and `curl` are typically present, but `gpg` might be missing in minimal installs.
@@ -32,6 +35,7 @@
 - **Potential Issues**: None likely, as `apt-get update` and `install` are robust, and internet is assumed available.
 
 ##### **check_system**
+
 - **Logic**: Verifies root privileges, OS compatibility (Ubuntu 22.04), internet connectivity, SSH service, and `/var/log` writability.
 - **Simulation**:
   - Root check: `id -u` returns 0 (root), passes.
@@ -41,14 +45,17 @@
   - Internet check: `curl -s --head https://archive.ubuntu.com` succeeds.
   - `/var/log` and `/etc/shadow` checks: Permissions are correct (640 for `/etc/shadow`, writable `/var/log`).
 - **Expected Output**:
+
   ```
   ✓ Running with root privileges.
   ✓ Compatible OS detected: Ubuntu 22.04 LTS
   ✓ Internet connectivity confirmed.
   ```
+
 - **Potential Issues**: If `openssh-server` is missing, the script installs it later in `install_packages`. No issues expected.
 
 ##### **collect_config**
+
 - **Logic**: Prompts for username, hostname, pretty hostname, and SSH port. Validates inputs.
 - **Simulation Inputs**:
   - Username: `adminuser` (valid, passes `validate_username`).
@@ -58,6 +65,7 @@
   - Server IP: Detected via `curl -s https://ifconfig.me` (e.g., `192.0.2.1`).
   - Confirmation: User confirms the configuration.
 - **Expected Output**:
+
   ```
   Configuration Summary:
     Username:   adminuser
@@ -66,10 +74,12 @@
     Server IP:  192.0.2.1
   Continue with this configuration? [Y/n]: y
   ```
+
 - **Log Entry**: `Configuration collected: USER=adminuser, HOST=myserver, PORT=2222`
 - **Potential Issues**: Invalid inputs (e.g., username with spaces) prompt re-entry, which is robust. No issues expected.
 
 ##### **install_packages**
+
 - **Logic**: Updates and upgrades packages, installs essentials (`ufw`, `fail2ban`, `chrony`, `rsync`, etc.).
 - **Simulation**:
   - `apt-get update` and `apt-get upgrade -y` run silently.
@@ -79,7 +89,8 @@
 - **Potential Issues**: Rare chance of `apt-get` failures due to repository issues, but `set -e` ensures the script exits on error. No issues expected in a fresh VM.
 
 ##### **setup_user**
-- **Logic**: Creates `adminuser` if it doesn’t exist, sets a password (or skips for key-only), adds to `sudo` group, and configures SSH keys.
+
+- **Logic**: Creates `adminuser` if it doesn’t exist, sets a local sudo password (SSH password login is always disabled; pressing Enter twice offers random password generation or skipping), adds to `sudo` group, and configures SSH keys.
 - **Simulation**:
   - User `adminuser` doesn’t exist, so `adduser --disabled-password --gecos "" adminuser` runs.
   - Password prompt: User enters `securepassword123` twice, set via `chpasswd`.
@@ -87,15 +98,18 @@
   - Key is added to `/home/adminuser/.ssh/authorized_keys` with `chmod 600` and `chown adminuser:adminuser`.
   - Adds `adminuser` to `sudo` group with `usermod -aG sudo adminuser`.
 - **Expected Output**:
+
   ```
   ✓ User 'adminuser' created.
   ✓ SSH public key added.
   ✓ User added to sudo group.
   ✓ Sudo group membership confirmed for 'adminuser'.
   ```
+
 - **Potential Issues**: Password mismatch prompts re-entry. If key is invalid, user is prompted again. Robust validation prevents issues.
 
 ##### **configure_system**
+
 - **Logic**: Sets timezone, hostname, and optionally configures locales. Backs up `/etc/hosts`, `/etc/fstab`, `/etc/sysctl.conf`.
 - **Simulation**:
   - Timezone: User enters `America/New_York`, validated via `/usr/share/zoneinfo`.
@@ -103,13 +117,16 @@
   - Hostname: Sets `myserver` and pretty name `My Server` via `hostnamectl`.
   - Updates `/etc/hosts` with `127.0.1.1 myserver`.
 - **Expected Output**:
+
   ```
   ✓ Timezone set to America/New_York.
   ✓ Hostname configured: myserver
   ```
+
 - **Potential Issues**: Invalid timezone prompts re-entry. No issues expected.
 
 ##### **configure_ssh**
+
 - **Logic**: Hardens SSH by setting a custom port (2222), disabling root login, enforcing key-based auth, and creating `/etc/issue.net`. Includes rollback on failure.
 - **Simulation**:
   - Detects `ssh.service` (Ubuntu 22.04).
@@ -117,6 +134,7 @@
   - Backs up `/etc/ssh/sshd_config` to `/root/setup_harden_backup_20250630_222800/sshd_config.backup_*`.
   - Sets port 2222 in `/etc/ssh/sshd_config` (Ubuntu 22.04 uses direct config).
   - Creates `/etc/ssh/sshd_config.d/99-hardening.conf` with:
+
     ```
     PermitRootLogin no
     PasswordAuthentication no
@@ -127,19 +145,23 @@
     PrintMotd no
     Banner /etc/issue.net
     ```
+  
   - Creates `/etc/issue.net` with a warning banner.
   - Restarts `ssh.service` and verifies port 2222 with `ss -tuln`.
   - User tests SSH: `ssh -p 2222 adminuser@192.0.2.1` (assumed successful).
   - Verifies root login is disabled with `ssh -p 2222 root@localhost` (fails, as expected).
 - **Expected Output**:
+
   ```
   ✓ SSH service restarted on port 2222.
   ✓ Confirmed: Root SSH login is disabled.
   ✓ SSH hardening confirmed and finalized.
   ```
+
 - **Potential Issues**: If the user fails to test SSH on port 2222, the script rolls back to port 22. The `trap` ensures rollback on errors. No issues expected with correct user input.
 
 ##### **configure_firewall**
+
 - **Logic**: Configures UFW with deny incoming, allow outgoing, and specific ports (2222/tcp, optional 80/tcp, 443/tcp, 41641/udp).
 - **Simulation**:
   - UFW is inactive initially.
@@ -148,6 +170,7 @@
   - User allows HTTP (80/tcp) and HTTPS (443/tcp), skips Tailscale (41641/udp) and custom ports.
   - Enables UFW with `ufw --force enable`.
 - **Expected Output**:
+
   ```
   ✓ HTTP traffic allowed.
   ✓ HTTPS traffic allowed.
@@ -159,12 +182,15 @@
   80/tcp (HTTP)             ALLOW       Anywhere
   443/tcp (HTTPS)           ALLOW       Anywhere
   ```
+
 - **Potential Issues**: If the VPS provider’s firewall blocks port 2222, the user is warned to check. UFW enable failure is caught by `set -e`. No issues expected.
 
 ##### **configure_fail2ban**
+
 - **Logic**: Configures Fail2Ban to monitor SSH on port 2222 with `bantime=1h`, `findtime=10m`, `maxretry=3`.
 - **Simulation**:
   - Creates `/etc/fail2ban/jail.local` with:
+
     ```
     [DEFAULT]
     bantime = 1h
@@ -177,15 +203,19 @@
     logpath = %(sshd_log)s
     backend = %(sshd_backend)s
     ```
+
   - Enables and restarts `fail2ban`.
 - **Expected Output**:
+
   ```
   ✓ Fail2Ban is active and monitoring port(s) 2222.
   Status: sshd
   ```
+
 - **Potential Issues**: Fail2Ban service failure is caught and exits the script. No issues expected.
 
 ##### **configure_auto_updates**
+
 - **Logic**: Configures `unattended-upgrades` for automatic security updates.
 - **Simulation**:
   - User confirms enabling auto-updates.
@@ -194,20 +224,24 @@
 - **Potential Issues**: Package is already installed via `install_packages`. No issues expected.
 
 ##### **configure_time_sync**
+
 - **Logic**: Enables and verifies `chrony` for time synchronization.
 - **Simulation**:
   - `systemctl enable --now chrony` runs.
   - `chronyc tracking` confirms synchronization.
 - **Expected Output**:
+
   ```
   ✓ Chrony is active for time synchronization.
   Reference ID    : 192.168.1.1 (time.example.com)
   Stratum         : 2
   ...
   ```
+
 - **Potential Issues**: Chrony failure is caught and exits. No issues expected.
 
 ##### **install_docker**
+
 - **Logic**: Installs Docker if user confirms, adds `adminuser` to `docker` group, and runs a `hello-world` test.
 - **Simulation**:
   - User confirms Docker installation.
@@ -216,13 +250,16 @@
   - Adds `adminuser` to `docker` group.
   - Runs `docker run --rm hello-world` as `adminuser`.
 - **Expected Output**:
+
   ```
   ✓ Docker sanity check passed.
   NOTE: 'adminuser' must log out and back in to use Docker without sudo.
   ```
+
 - **Potential Issues**: Docker repository issues are caught by `set -e`. No issues expected with internet access.
 
 ##### **install_tailscale**
+
 - **Logic**: Installs Tailscale if confirmed, connects using a pre-auth key, and applies optional flags.
 - **Simulation**:
   - User confirms Tailscale installation.
@@ -232,12 +269,15 @@
   - Runs `tailscale up --auth-key=tskey-auth-xyz123 --operator=adminuser`.
   - Verifies connection with `tailscale ip` (e.g., `100.64.0.1`).
 - **Expected Output**:
+
   ```
   ✓ Tailscale connected successfully. Node IPv4 in tailnet: 100.64.0.1
   ```
+
 - **Potential Issues**: Invalid key or network issues are logged to `/tmp/tailscale_status.txt`. Retries (3x) mitigate transient failures.
 
 ##### **setup_backup**
+
 - **Logic**: Configures rsync backups over SSH with optional notifications and a test backup.
 - **Simulation**:
   - User confirms backup setup.
@@ -252,6 +292,7 @@
   - Notifications: Skipped.
   - Test backup: User confirms, creates `/root/test_backup_*`, runs `rsync` to `u12345@u12345.your-storagebox.de:/home/backups/test_backup/`.
 - **Expected Output**:
+
   ```
   ✓ Root SSH key generated at /root/.ssh/id_ed25519
   ACTION REQUIRED: Copy the root SSH key to the backup destination.
@@ -261,9 +302,11 @@
   ✓ Test backup successful! Check /var/log/backup_rsync.log for details.
   ✓ Backup cron job scheduled: 5 3 * * *
   ```
+
 - **Potential Issues**: If the SSH key isn’t copied, the test backup fails, logged to `/var/log/backup_rsync.log`. Manual copy instructions are clear. No issues expected with correct setup.
 
 ##### **configure_swap**
+
 - **Logic**: Configures a swap file if confirmed, with default size 2G.
 - **Simulation**:
   - User confirms swap creation.
@@ -273,6 +316,7 @@
   - Adds `/swapfile none swap sw 0 0` to `/etc/fstab`.
   - Sets `vm.swappiness=10`, `vm.vfs_cache_pressure=50` in `/etc/sysctl.d/99-swap.conf`.
 - **Expected Output**:
+
   ```
   ✓ Swap file created: 2G
   ✓ Swap entry added to /etc/fstab.
@@ -280,9 +324,11 @@
   NAME      TYPE  SIZE  USED PRIO
   /swapfile file   2G    0B   -2
   ```
+
 - **Potential Issues**: Insufficient disk space exits the script. No issues expected.
 
 ##### **configure_security_audit**
+
 - **Logic**: Runs Lynis and (on Debian) debsecan if confirmed.
 - **Simulation**:
   - User confirms audit.
@@ -291,19 +337,23 @@
   - Logs to `/var/log/setup_harden_security_audit_20250630_222800.log`.
   - Extracts hardening index (e.g., `75`).
 - **Expected Output**:
+
   ```
   ✓ Lynis audit completed. Check /var/log/setup_harden_security_audit_20250630_222800.log for details.
   ℹ debsecan is not supported on Ubuntu. Skipping debsecan audit.
   ```
+
 - **Potential Issues**: Lynis failure is logged and doesn’t exit the script. No issues expected.
 
 ##### **final_cleanup**
+
 - **Logic**: Runs `apt-get update`, `upgrade`, `autoremove`, `autoclean`, and reloads daemons.
 - **Simulation**: All commands succeed.
 - **Expected Output**: `✓ Final system update and cleanup complete.`
 - **Potential Issues**: Repository issues are logged as warnings, not fatal. No issues expected.
 
 ##### **generate_summary**
+
 - **Logic**: Summarizes configuration, checks service status, and provides verification steps.
 - **Simulation**:
   - Services (`ssh.service`, `fail2ban`, `chrony`, `ufw`, `docker`, `tailscaled`) are active.
@@ -311,6 +361,7 @@
   - Tailscale is connected (IP: `100.64.0.1`).
   - Audit ran, hardening index: `75`, debsecan: `Not supported on Ubuntu`.
 - **Expected Output**:
+
   ```
   Setup Complete!
   ✓ Service ssh.service is active.
@@ -364,11 +415,13 @@
   Reboot now? [Y/n]: n
   ⚠ Please reboot manually with 'sudo reboot'.
   ```
+
 - **Potential Issues**: If services fail, they’re listed in `FAILED_SERVICES`. Backup key copy warning for manual mode. No issues expected.
 
 ---
 
 ### **Potential Runtime Issues**
+
 - **SSH Lockout**: If the user fails to test SSH on port 2222, the script rolls back to port 22, preventing lockout. The warning to test in a separate terminal is clear.
 - **Backup Failure**: If the root SSH key isn’t copied to the backup server, the test backup fails, and logs provide clear troubleshooting steps (e.g., `ssh-copy-id`, `nc -zv`).
 - **Tailscale**: Invalid keys or network issues (e.g., UDP 41641 blocked) are caught with retries and logged to `/tmp/tailscale_status.txt`.
